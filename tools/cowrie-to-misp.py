@@ -3,7 +3,7 @@
 
 Usage : cowrie-to-misp.py [fichier.json ...]   (défaut : /data/cowrie/cowrie.json et /data/cowrie/cowrie-24h-sample.json)
 Attributs : ip-src (une par IP source, avec nombre de sessions), objet credential (login/mot de passe tentés),
-            sha256 des fichiers téléchargés, url des téléchargements. Tags : tlp:green, source:honeypot.
+            sha256 des fichiers téléchargés, url des téléchargements. Tags : tlp:green, PAP:GREEN, source:honeypot. Distribution « This community only » (cohérente avec TLP:GREEN).
 """
 import json
 import sys
@@ -61,7 +61,8 @@ for (user, pwd), n in creds.most_common(50):
                     ]})
 
 misp = Misp()
-ev = misp.add_event(f"Honeypot Cowrie — {date.today().isoformat()}", attributes, tags=("tlp:green", "source:honeypot"), objects=objects)
+ev = misp.add_event(f"Honeypot Cowrie — {date.today().isoformat()}", attributes, tags=("tlp:green", "PAP:GREEN", "source:honeypot"), objects=objects,
+                     distribution=1)  # 1 = « This community only », cohérent avec tlp:green
 # On compte ce que MISP a gardé, pas ce qu'on lui a envoyé.
 print(f"Événement MISP #{ev['id']} créé : {len(ev.get('Attribute', []))} attributs, {len(ev.get('Object', []))} objets credential "
       f"(sur {len(objects)} envoyés), {len(ips)} IP sources")

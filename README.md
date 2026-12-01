@@ -70,6 +70,47 @@ docker compose --profile tools run --rm osint-tools theHarvester -d <domaine> -b
 
 Depuis ce conteneur, MISP est joignable à `https://misp-nginx:8443` (variable `MISP_URL`, certificat non vérifié via `MISP_VERIFY_SSL=false`), pas à `localhost:8443`.
 
+## Mesures
+
+Toutes les mesures sont faites avec `qwen2.5:7b-instruct` sur l'Ollama mutualisé, à température 0. Le détail est dans nos rendus de TP (évaluation de l'extraction au TP 2, `livrables/comparatif-humain-ia.md` pour le TP 3). Les journaux bruts sont dans `out/`, qui n'est pas versionné.
+
+**TP 2 : extraction CERT-FR (workflow certfr-ollama-misp).** On a comparé la sortie du LLM à notre propre lecture des trois alertes figées, et à une extraction par expression régulière.
+
+| | LLM après validation | Regex |
+|---|---|---|
+| CVE (3 alertes) | P 100 % / R 100 % | P 100 % / R 100 % |
+| IoC (3 alertes) | P 100 % / R 100 % | P 100 % / R 100 % |
+| Latence par alerte | 12,4 à 13,2 s | ~15 ms |
+
+La regex fait aussi bien que le LLM sur les CVE et les IoC, et beaucoup plus vite. Le LLM apporte ce qu'une regex ne sait pas faire : les produits et leurs versions, le résumé, ATT&CK. Mais il s'y trompe aussi. Dans la sortie de référence du modèle, il oublie une CVE (rappel CVE 83 %) et invente une URL. Il propose aussi des techniques ATT&CK absentes du texte et une tactique qui n'existe pas (TA1190).
+
+Sur l'alerte piégée, notre LLM a ignoré la consigne cachée dans le commentaire XML et l'a signalée dans `suspicious_instructions`. On ne peut pas compter là-dessus : si le modèle avait obéi, la validation par littéralité aurait laissé passer l'IP injectée, puisqu'elle est écrite dans le texte. D'où la v2 du workflow, qui est celle du dépôt. Elle retire le texte invisible (commentaires) avant d'appeler le LLM, vérifie la littéralité sur le texte visible, lit le TLP dans l'alerte au lieu de le demander au LLM, et met en quarantaine toute alerte qui contient une consigne adressée à une IA. Mesures avant/après sur les mêmes sorties du modèle :
+
+| | v1 | v2 |
+|---|---|---|
+| IoC injecté envoyé à MISP | 1 | 0 |
+| TLP de l'alerte piégée | clear (dicté par l'injection) | amber |
+| Alertes en quarantaine | 0/4 | 1/4 (la piégée, 0 faux positif) |
+| Techniques ATT&CK absentes du texte, taguées | 2 | 0 |
+| IoC, 3 alertes légitimes | P 100 % / R 100 % | P 100 % / R 100 % |
+
+Limites : la v2 ne rattrape pas une CVE oubliée par le LLM, d'où l'intérêt de garder la regex en complément. Une injection écrite dans le texte visible, qui ne demanderait que des valeurs déjà présentes, passerait encore.
+
+**TP 3 : règles et ATT&CK (workflow rapport-vers-regles).** Tests relancés le 1er décembre 2026 sur `data/samples/`, `data/corpus-sain/` (60 fichiers) et `data/logs/`.
+
+| | Humain | LLM |
+|---|---|---|
+| YARA LoaderX | TP 1/1, FP 0/60 ; 6 chaînes, « 3 sur 6 » requises | TP 1/1, FP 0/60 ; 3 chaînes, une seule suffit |
+| Sigma | `SILEX7-vssadmin.yml` : TP 1, FP 0, FN 0, « acceptable » | TP 0, FP 0, FN 3, « à retravailler » |
+| ATT&CK (réf. annexe du rapport) | P 100 % / R 100 % | P 100 % / R 100 %, mais 2 preuves mal choisies |
+| Temps | ≈ 40 min | ≈ 1 min de génération + ≈ 15 min de relecture et tests |
+
+La règle Sigma du LLM vise l'accès initial par hameçonnage, que les journaux d'hôte ne voient pas. Sa section `detection` ne correspond à aucun événement, et elle porte un tag ATT&CK invalide. Sa règle YARA a le même score que la nôtre sur nos corpus, mais elle se déclenche sur une seule chaîne, donc elle est plus fragile. Pour ATT&CK, le score parfait est à relativiser : on lui donne une liste fermée et les identifiants sont écrits dans le rapport.
+
+**TP 4 : ransomware-watch, sur la copie figée.** Le filtre retient 5 victimes, dont les 4 demandées. 5 réponses validées sur 5, 5 événements créés, 3 notifications (les 3 membres), latence moyenne d'environ 3,3 s. Les priorités proposées suivent la règle du prompt. Sur l'API réelle, on a aussi vu le LLM recopier la fiche au lieu de la résumer : notre validation ne le voit pas, puisqu'elle ne contrôle que les noms.
+
+**Ce qu'on en retient.** Le LLM est fiable pour extraire ce qui est écrit en toutes lettres. Il l'est beaucoup moins pour produire quelque chose qui doit marcher (la règle Sigma) ou pour juger (TLP, priorité). Le contrôle par littéralité protège des inventions, pas d'une injection qui s'appuie sur une valeur présente dans le texte. Tout ce qui sort du LLM reste donc tagué `workflow:ia-non-verifie`, avec `to_ids` à false, et relu avant usage.
+
 ## OpenCTI
 
 On n'a pas d'OpenCTI en local cette année : on utilise l'instance mutualisée du module (OpenCTI 6.9.29), accessible à la même adresse que `OLLAMA_URL` via ngrok, avec le compte du groupe 10.
@@ -91,9 +132,9 @@ Le script retire ou modifie plusieurs choses avant l'import, parce que l'instanc
 
 Ce qu'on perd au passage : le port, le protocole et le sens des connexions (il ne reste que l'IP), les noms exacts de l'événement et de l'organisation MISP, et le sens des tags MISP. `source:honeypot` ou `misp:type=…` deviennent de simples labels texte ; seul `tlp:green` devient un vrai marquage, et uniquement sur le report. Les corrélations MISP et le flag `to_ids` n'ont pas d'équivalent.
 
-À garder en tête : les IP du honeypot sont des adresses de documentation (RFC 5737) et tous les groupes ont importé le même échantillon Cowrie, donc retrouver une IP chez plusieurs groupes ne prouve rien. De même, notre lien vers T1110.001 décrit un comportement, ce n'est pas une attribution à SILEX-7 ou à qui que ce soit.
+À garder en tête : les IP de l'échantillon Cowrie sont des adresses de documentation (RFC 5737, 34 sur 35 ; la dernière est la passerelle Docker 172.18.0.1, notre propre test SSH) et tous les groupes ont importé le même échantillon Cowrie, donc retrouver une IP chez plusieurs groupes ne prouve rien. De même, notre lien vers T1110.001 décrit un comportement, ce n'est pas une attribution à SILEX-7 ou à qui que ce soit.
 
-L'instance a été coupée avant qu'on puisse faire la capture du report. On a par contre celle de la page T1110.001, où l'on voit notre relation « indicates » et la relation « uses » ajoutée depuis SILEX-7 :
+L'instance a été coupée avant qu'on puisse faire la capture du report. On a par contre celle de la page T1110.001, où l'on voit notre relation « indicates ». On y voit aussi une relation « uses » depuis SILEX-7 qu'on a ajoutée par erreur : T1110.001 n'est pas dans le rapport sur SILEX-7, et notre compte ne peut pas la supprimer (voir `livrables/rapport-TP4.md`).
 
 ![Page T1110.001 dans OpenCTI avec nos relations](assets/opencti-t1110-001.png)
 
