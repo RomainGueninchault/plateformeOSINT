@@ -4,7 +4,11 @@
 
 Dépôt de départ de chaque groupe. Vous l'enrichissez à chaque séance ; à la fin, `docker compose up -d` sur un clone propre doit tout relancer.
 
-## Architecture cible (séance 4)
+## Architecture (séance 4)
+
+![Architecture de la plateforme du groupe 10](assets/architecture.svg)
+
+Version texte :
 
 ```
  Sources                     Orchestration            Plateforme            Sorties
@@ -13,10 +17,11 @@ Dépôt de départ de chaque groupe. Vous l'enrichissez à chaque séance ; à l
  Cowrie (honeypot) ──▶ tools/cowrie-to-misp.py ────▶ MISP
  RSS CERT-FR ──▶ n8n ──▶ Ollama (extraction JSON) ──▶ validation ──▶ MISP [ia-non-verifie] ──▶ relecture humaine
  Rapport acteur ─▶ n8n ──▶ Ollama (YARA/Sigma/ATT&CK) ─▶ tests auto ──▶ MISP (attributs yara/sigma)
- ransomware.live ▶ n8n ──▶ filtre secteur/membres ──▶ Ollama (résumé) ──▶ validation ──▶ MISP ──▶ alerte membre
- MISP ──▶ connecteur MISP ──▶ OpenCTI (rapports, indicateurs, graphe ATT&CK via connecteur MITRE)
- dnstwist ───────▶ n8n ──▶ nouveautés ──────────────────────────────────▶ MISP
+ ransomware.live ▶ n8n ──▶ filtre secteur/membres ──▶ Ollama (résumé) ──▶ validation ──▶ MISP ──▶ mail si membre
+ MISP ──▶ tools/misp-vers-opencti.py (STIX 2.1) ──▶ OpenCTI mutualisé (report, indicateurs, relation vers ATT&CK)
 ```
+
+Ollama et OpenCTI sont des services mutualisés, hors du poste (tunnel ngrok). Tout le reste tourne sur le poste avec `docker compose up -d`.
 
 ## Démarrage
 
@@ -64,6 +69,33 @@ docker compose --profile tools run --rm osint-tools theHarvester -d <domaine> -b
 ```
 
 Depuis ce conteneur, MISP est joignable à `https://misp-nginx:8443` (variable `MISP_URL`, certificat non vérifié via `MISP_VERIFY_SSL=false`), pas à `localhost:8443`.
+
+## OpenCTI
+
+On n'a pas d'OpenCTI en local cette année : on utilise l'instance mutualisée du module (OpenCTI 6.9.29), accessible à la même adresse que `OLLAMA_URL` via ngrok, avec le compte du groupe 10.
+
+On y a importé notre événement MISP « Honeypot Cowrie » (n° 21), qu'on a d'abord publié dans MISP pour qu'il arrive comme un report et pas comme un grouping. L'export STIX se fait avec le script fourni :
+
+```
+docker compose --profile tools run --rm osint-tools misp-vers-opencti.py 21 10
+```
+
+Il produit `out/opencti-groupe10-evenement21.json` (264 objets, dont 60 indicateurs et 35 adresses IP). On l'a importé par Data → Import, relu dans l'analyst workbench, puis validé avec le connecteur ImportFileStix. Ensuite on a relié l'indicateur de l'IP la plus active (203.0.113.31, 94 sessions) à la technique T1110.001 (Password Guessing) avec une relation « indicates », puisque c'est exactement ce que voit un honeypot SSH.
+
+Le script retire ou modifie plusieurs choses avant l'import, parce que l'instance partagée les refuserait ou les mélangerait entre groupes :
+
+- la définition du marquage TLP:GREEN est supprimée (un compte non admin ne peut pas la créer), mais la référence reste et OpenCTI retrouve son propre TLP:GREEN ;
+- les 60 phases de kill chain « misp-category » sont supprimées : ce n'est pas une vraie kill chain, MISP y recopie juste la catégorie de l'attribut ;
+- l'organisation est renommée « Groupe 10 (IT320) » et le report est préfixé « Groupe 10 — », sinon OpenCTI aurait fusionné les auteurs et les reports des dix groupes qui portent le même nom ;
+- les 35 objets network-traffic sont remplacés par l'IP qu'ils contiennent, à cause d'un bug d'OpenCTI 6.9.29 quand l'IP a déjà été importée par un autre groupe.
+
+Ce qu'on perd au passage : le port, le protocole et le sens des connexions (il ne reste que l'IP), les noms exacts de l'événement et de l'organisation MISP, et le sens des tags MISP. `source:honeypot` ou `misp:type=…` deviennent de simples labels texte ; seul `tlp:green` devient un vrai marquage, et uniquement sur le report. Les corrélations MISP et le flag `to_ids` n'ont pas d'équivalent.
+
+À garder en tête : les IP du honeypot sont des adresses de documentation (RFC 5737) et tous les groupes ont importé le même échantillon Cowrie, donc retrouver une IP chez plusieurs groupes ne prouve rien. De même, notre lien vers T1110.001 décrit un comportement, ce n'est pas une attribution à SILEX-7 ou à qui que ce soit.
+
+L'instance a été coupée avant qu'on puisse faire la capture du report. On a par contre celle de la page T1110.001, où l'on voit notre relation « indicates » et la relation « uses » ajoutée depuis SILEX-7 :
+
+![Page T1110.001 dans OpenCTI avec nos relations](assets/opencti-t1110-001.png)
 
 ## Clés API
 

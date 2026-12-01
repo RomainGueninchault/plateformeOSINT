@@ -1,0 +1,448 @@
+{
+  "name": "Ransomware-watch",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -592,
+        0
+      ],
+      "id": "78e40dbc-0892-4200-a3fc-939e5199d53e",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://api.ransomware.live/v2/victims/2026/11",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -352,
+        0
+      ],
+      "id": "d751d0b1-385b-4071-adf4-8257866874f3",
+      "name": "HTTP Request",
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Construit le prompt ransomware à partir du gabarit versionné dans /prompts.\nconst fs = require('fs');\nconst template = fs.readFileSync('/prompts/ransomware-watch.md', 'utf8');\n\nreturn $input.all().map(item => {\n  const v = item.json;\n  const fiche = [\n    `Victime : ${v.victim || ''}`,\n    `Groupe : ${v.group || ''}`,\n    `Pays : ${v.country || ''}`,\n    `Secteur : ${v.activity || ''}`,\n    `Domaine : ${v.domain || ''}`,\n    `Date de découverte : ${v.discovered || ''}`,\n    `Membre de la communauté : ${v.est_membre ? 'OUI' : 'NON'}`,\n    `Description publiée par le groupe : ${(v.description || '').toString().slice(0, 1500)}`\n  ].join('\\n');\n\n  return { json: { ...v, source_text: fiche, prompt: template.replace('{{TEXTE}}', fiche) } };\n});"
+      },
+      "name": "Préparer le prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        464,
+        -80
+      ],
+      "id": "8543e269-1e6a-4d2b-bb3b-b69218258295"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.OLLAMA_URL }}/api/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.OLLAMA_AUTH || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $env.OLLAMA_MODEL, prompt: $json.prompt, format: 'json', stream: false, options: { temperature: 0, num_ctx: 8192 } }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "name": "Ollama /api/generate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        704,
+        -80
+      ],
+      "id": "a0635004-2975-4c1c-b50f-9f3a080c94ac"
+    },
+    {
+      "parameters": {
+        "jsCode": "const out = [];\nfor (const [i, item] of $input.all().entries()) {\n  const src = $('Préparer le prompt').itemMatching(i).json;\n  const entree = String(src.source_text || '');   // ce que le LLM a reçu\n  let r;\n  try { r = JSON.parse(item.json.response); } catch (e) { r = {}; }\n\n  const victime = String(r.victime || '').trim();\n  const groupe = String(r.groupe || '').trim();\n  const ok = victime !== '' && groupe !== '' && entree.includes(victime) && entree.includes(groupe);\n\n  out.push({ json: { ...r, est_membre: src.est_membre === true, rejected: !ok } });\n}\nreturn out;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        912,
+        -80
+      ],
+      "id": "f7ab525f-df12-4c4b-9cda-11e90761f29a",
+      "name": "Validation"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst membres = fs.readFileSync('/data/membres.txt', 'utf8')\n  .split('\\n').map(l => l.trim().toLowerCase()).filter(Boolean);\nconst S = ($env.WATCH_SECTOR || 'Manufacturing').trim();\nconst C = ($env.WATCH_COUNTRY || 'FR').trim().toUpperCase();\n\nreturn $input.all().filter(it => {\n  const v = it.json;\n  const estMembre = membres.includes((v.victim || '').trim().toLowerCase());\n  const secteurPays = (v.activity || '').trim() === S\n                   && (v.country || '').trim().toUpperCase() === C;\n  it.json.est_membre = estMembre;\n  return estMembre || secteurPays;\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        -80
+      ],
+      "id": "266564ce-a40a-48d1-8d7e-2274d3a7a0c4",
+      "name": "Filtre"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nconst victims = JSON.parse(fs.readFileSync('/data/ransomware/recentvictims.json', 'utf8'));\nreturn victims.map(v => ({ json: v }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        64
+      ],
+      "id": "ded17029-7788-4e5e-8132-25bc3fb5bc82",
+      "name": "Fichier Local"
+    },
+    {
+      "parameters": {
+        "jsCode": "const fs = require('fs');\nfor (const item of $input.all()) {\n  fs.appendFileSync('/out/ransomware-rejets.jsonl',\n    JSON.stringify({ ts: new Date().toISOString(), ...item.json }) + '\\n');\n}\nreturn $input.all();"
+      },
+      "name": "Journal des rejets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1536,
+        32
+      ],
+      "id": "ca4e893f-7acc-431b-b068-c052292fdb9b"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.rejected }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Valide ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1136,
+        -80
+      ],
+      "id": "64d4026f-7e0d-4777-aee9-0cb5b11dd5b1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Construit l'événement MISP : objet victim, galaxie Ransomware, tags tlp:amber + workflow:ia-non-verifie.\nconst NIVEAU = { haute: 1, moyenne: 2, basse: 3 };\nconst norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');   // \"the gentlemen\" -> \"thegentlemen\"\n\n// Liste des clusters de la galaxie Ransomware (une seule requête par exécution)\nconst clusters = {};\ntry {\n  const r = await this.helpers.httpRequest({\n    method: 'POST', url: $env.MISP_URL + '/galaxy_clusters/restSearch',\n    headers: { Authorization: $env.MISP_API_KEY, Accept: 'application/json' },\n    body: { type: 'ransomware' }, json: true, skipSslCertificateValidation: true, timeout: 60000\n  });\n  for (const x of (r.response || r)) clusters[norm(x.GalaxyCluster.value)] = x.GalaxyCluster.tag_name;\n} catch (e) { /* MISP injoignable : tag de repli plus bas */ }\n\nreturn $input.all().map((item, i) => {\n  const j = item.json;\n  const src = $('Préparer le prompt').itemMatching(i).json;\n  const resume = Array.isArray(j.resume) ? j.resume.join('\\n') : String(j.resume || '');\n\n  const objet = [\n    { object_relation: 'name', type: 'target-org', category: 'Targeting data', value: j.victime, to_ids: false },\n    { object_relation: 'description', type: 'text', category: 'Other', value: resume, to_ids: false }\n  ];\n  if (src.activity) objet.push({ object_relation: 'sectors', type: 'text', category: 'Other', value: src.activity, to_ids: false });\n  if (src.country) objet.push({ object_relation: 'regions', type: 'target-location', category: 'Targeting data', value: src.country, to_ids: false });\n\n  const lien = src.post_url || src.claim_url || src.url;\n  const attrs = [{ type: 'comment', category: 'Other', to_ids: false,\n    value: `Résumé (IA, non vérifié) :\\n${resume}\\nPriorité proposée : ${j.priorite}\\nJustification : ${j.justification}` }];\n  if (lien) attrs.push({ type: 'link', category: 'External analysis', value: lien, to_ids: false });\n\n  const galaxie = clusters[norm(j.groupe)];\n  const tags = [\n    { name: 'tlp:amber' },\n    { name: 'workflow:ia-non-verifie' },\n    { name: galaxie || ('ransomware-group:' + j.groupe) }   // repli si le groupe n'existe pas dans la galaxie\n  ];\n\n  return { json: {\n    Event: {\n      info: `[Ransomware] ${j.victime} revendiquée par ${j.groupe}`,\n      distribution: 0, threat_level_id: NIVEAU[j.priorite] || 2, analysis: 0,\n      Attribute: attrs, Tag: tags,\n      Object: [{ name: 'victim', 'meta-category': 'misc',\n                 template_uuid: 'a8806e40-39ad-435f-be02-ac2a13d6fc7d', template_version: '10',\n                 Attribute: objet }]\n    },\n    meta: { victime: j.victime, groupe: j.groupe, est_membre: j.est_membre === true, galaxie: galaxie || null }\n  } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1584,
+        -240
+      ],
+      "id": "1e118d0b-4886-4a4f-9a4a-083729ff0abb",
+      "name": "Preparation Objet Misp"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.MISP_URL }}/events/add",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "={{ $env.MISP_API_KEY }}"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ Event: $json.Event }) }}",
+        "options": {
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 500
+            }
+          },
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "name": "MISP /events/add",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        -240
+      ],
+      "id": "98353d18-b83e-4f22-a172-6d1303cdb330"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f50da87d-d425-4a6e-8d71-20798893a17e",
+              "leftValue": "={{ $('Preparation Objet Misp').item.json.meta.est_membre }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        2128,
+        -240
+      ],
+      "id": "a0105b33-5924-4303-96f9-8c9280cfbd12",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "fromEmail": "ransomware-watch@it320.local",
+        "toEmail": "soc@it320.local",
+        "subject": "=[Ransomware] Membre touché : {{ $('Preparation Objet Misp').item.json.meta.victime }}",
+        "emailFormat": "text",
+        "text": "=Groupe {{ $('Preparation Objet Misp').item.json.meta.groupe }} – événement MISP #{{ $json.Event.id }} (TLP:AMBER, résumé IA non vérifié)",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2336,
+        -336
+      ],
+      "id": "b2e26905-cb87-42e8-a2c0-201d32bb013a",
+      "name": "Send email",
+      "webhookId": "27897217-fef8-4abc-9e50-dfc2e82951df"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -592,
+        192
+      ],
+      "id": "9f6b16ba-ec00-4089-a876-c1252c3055b6",
+      "name": "When clicking ‘Execute workflow’"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Filtre",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Fichier Local",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Préparer le prompt": {
+      "main": [
+        [
+          {
+            "node": "Ollama /api/generate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ollama /api/generate": {
+      "main": [
+        [
+          {
+            "node": "Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtre": {
+      "main": [
+        [
+          {
+            "node": "Préparer le prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fichier Local": {
+      "main": [
+        [
+          {
+            "node": "Filtre",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validation": {
+      "main": [
+        [
+          {
+            "node": "Valide ?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valide ?": {
+      "main": [
+        [
+          {
+            "node": "Preparation Objet Misp",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Journal des rejets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparation Objet Misp": {
+      "main": [
+        [
+          {
+            "node": "MISP /events/add",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MISP /events/add": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "87ddeb6f-fa64-4f41-a4dc-a1458374a7f2",
+  "meta": {
+    "instanceId": "31d63d344951eba20b9cb3a414380cc0ea18baa9632802623eea5947e22dcc20"
+  },
+  "id": "85Ob1EHcDiQI9WDF",
+  "tags": []
+}

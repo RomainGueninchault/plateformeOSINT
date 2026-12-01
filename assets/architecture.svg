@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 900" width="1500" height="900" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#444"/>
+    </marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
+    </marker>
+    <style>
+      .t  { font-size: 14px; fill: #111; }
+      .s  { font-size: 12px; fill: #444; }
+      .h  { font-size: 13px; font-weight: bold; fill: #333; letter-spacing: .5px; }
+      .src  { fill: #eef2f7; stroke: #64748b; }
+      .tool { fill: #f1f5f9; stroke: #475569; }
+      .wf   { fill: #fff7ed; stroke: #c2410c; }
+      .misp { fill: #e0f2fe; stroke: #0369a1; stroke-width: 2; }
+      .out  { fill: #f0fdf4; stroke: #15803d; }
+      .ext  { fill: #faf5ff; stroke: #7e22ce; }
+      .ln   { stroke: #444; stroke-width: 1.6; fill: none; marker-end: url(#a); }
+      .lnd  { stroke: #444; stroke-width: 1.6; fill: none; marker-end: url(#a); stroke-dasharray: 6 4; }
+      .lia  { stroke: #c2410c; stroke-width: 1.8; fill: none; marker-end: url(#ag); marker-start: url(#ag); }
+    </style>
+  </defs>
+
+  <rect width="1500" height="900" fill="#fff"/>
+  <text x="20" y="40" font-size="22" font-weight="bold" fill="#111">Plateforme IT320 du groupe 10 : mini-CERT pour une communauté de PME industrielles</text>
+
+  <!-- Zone poste du groupe -->
+  <rect x="20" y="70" width="1115" height="605" rx="10" fill="none" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="8 5"/>
+  <text x="34" y="92" class="h">POSTE DU GROUPE : docker compose up -d</text>
+
+  <!-- En-têtes de colonnes -->
+  <text x="40" y="118" class="s" font-style="italic">Sources</text>
+  <text x="340" y="118" class="s" font-style="italic">Collecte et orchestration</text>
+  <text x="950" y="118" class="s" font-style="italic">Sorties</text>
+
+  <!-- Colonne 1 : sources -->
+  <rect x="40" y="126" width="230" height="52" rx="6" class="src"/>
+  <text x="52" y="148" class="t">Flux MISP</text>
+  <text x="52" y="166" class="s">CIRCL OSINT, Botvrij, abuse.ch</text>
+
+  <rect x="40" y="190" width="230" height="52" rx="6" class="src"/>
+  <text x="52" y="212" class="t">AlienVault OTX</text>
+  <text x="52" y="230" class="s">pulses (clé API)</text>
+
+  <rect x="40" y="270" width="230" height="52" rx="6" class="src"/>
+  <text x="52" y="292" class="t">Honeypot Cowrie</text>
+  <text x="52" y="310" class="s">SSH exposé sur :2222</text>
+
+  <rect x="40" y="382" width="230" height="52" rx="6" class="src"/>
+  <text x="52" y="404" class="t">RSS CERT-FR</text>
+  <text x="52" y="422" class="s">+ alertes figées data/certfr/</text>
+
+  <rect x="40" y="472" width="230" height="52" rx="6" class="src"/>
+  <text x="52" y="494" class="t">ransomware.live</text>
+  <text x="52" y="512" class="s">+ copie figée, membres.txt</text>
+
+  <rect x="40" y="562" width="230" height="52" rx="6" class="src"/>
+  <text x="52" y="584" class="t">Rapport d'acteur SILEX-7</text>
+  <text x="52" y="602" class="s">data/rapport-acteur.txt</text>
+
+  <!-- Colonne 2 : osint-tools -->
+  <rect x="325" y="160" width="300" height="175" rx="8" fill="none" stroke="#475569"/>
+  <text x="337" y="178" class="h">osint-tools (scripts Python)</text>
+  <rect x="340" y="190" width="270" height="52" rx="6" class="tool"/>
+  <text x="352" y="221" class="t">otx-to-misp.py</text>
+  <rect x="340" y="270" width="270" height="52" rx="6" class="tool"/>
+  <text x="352" y="301" class="t">cowrie-to-misp.py</text>
+
+  <!-- Colonne 2 : n8n -->
+  <rect x="325" y="350" width="300" height="305" rx="8" fill="none" stroke="#c2410c"/>
+  <text x="337" y="368" class="h" fill="#c2410c">n8n :5678 (workflows)</text>
+  <rect x="340" y="382" width="270" height="52" rx="6" class="wf"/>
+  <text x="352" y="404" class="t">certfr-ollama-misp</text>
+  <text x="352" y="422" class="s">extraction CVE/IoC/ATT&amp;CK → ✔ valid.</text>
+  <rect x="340" y="472" width="270" height="52" rx="6" class="wf"/>
+  <text x="352" y="494" class="t">ransomware-watch (6 h)</text>
+  <text x="352" y="512" class="s">filtre → résumé + priorité → ✔ valid.</text>
+  <rect x="340" y="562" width="270" height="52" rx="6" class="wf"/>
+  <text x="352" y="584" class="t">rapport-vers-regles</text>
+  <text x="352" y="602" class="s">génération YARA / Sigma / ATT&amp;CK</text>
+  <text x="337" y="640" class="s">✔ valid. = schéma + littéralité ; rejets → out/*.jsonl</text>
+
+  <!-- Colonne 3 : MISP -->
+  <rect x="690" y="126" width="200" height="330" rx="10" class="misp"/>
+  <text x="790" y="160" text-anchor="middle" font-size="20" font-weight="bold" fill="#0369a1">MISP</text>
+  <text x="790" y="180" text-anchor="middle" class="s">2.5.50 · :8443</text>
+  <text x="706" y="222" class="s">• événements et attributs</text>
+  <text x="706" y="244" class="s">• tags tlp:*</text>
+  <text x="706" y="266" class="s">• workflow:ia-non-verifie</text>
+  <text x="706" y="288" class="s">• galaxies (Ransomware)</text>
+  <text x="706" y="310" class="s">• objets victim</text>
+  <text x="706" y="332" class="s">• corrélations</text>
+  <text x="706" y="378" class="s" font-style="italic">relecture humaine</text>
+  <text x="706" y="396" class="s" font-style="italic">avant publication</text>
+
+  <!-- Colonne 4 : sorties -->
+  <rect x="950" y="184" width="170" height="64" rx="6" class="out"/>
+  <text x="962" y="206" class="t">misp-vers-</text>
+  <text x="962" y="224" class="t">opencti.py</text>
+  <text x="962" y="241" class="s">export STIX 2.1</text>
+
+  <rect x="950" y="392" width="170" height="52" rx="6" class="out"/>
+  <text x="962" y="414" class="t">Mail d'alerte</text>
+  <text x="962" y="432" class="s">si membre touché</text>
+
+  <rect x="950" y="562" width="170" height="52" rx="6" class="out"/>
+  <text x="962" y="584" class="t">rules/ YARA, Sigma</text>
+  <text x="962" y="602" class="s">+ tests automatiques</text>
+
+  <!-- Flèches sources → collecte → MISP -->
+  <path d="M270,152 L688,152" class="ln"/>
+  <path d="M270,216 L338,216" class="ln"/>
+  <path d="M610,216 L688,216" class="ln"/>
+  <path d="M270,296 L338,296" class="ln"/>
+  <path d="M610,296 L688,296" class="ln"/>
+  <path d="M270,408 L338,408" class="ln"/>
+  <path d="M610,408 L688,408" class="ln"/>
+  <path d="M270,498 L338,498" class="ln"/>
+  <path d="M610,498 L790,498 L790,458" class="ln"/>
+  <path d="M270,588 L338,588" class="ln"/>
+  <path d="M610,588 L948,588" class="ln"/>
+
+  <!-- MISP → sorties -->
+  <path d="M890,216 L948,216" class="ln"/>
+  <path d="M890,418 L948,418" class="ln"/>
+
+  <!-- Zone mutualisée : OpenCTI -->
+  <rect x="1160" y="70" width="320" height="300" rx="10" fill="none" stroke="#7e22ce" stroke-width="1.5" stroke-dasharray="8 5"/>
+  <text x="1174" y="92" class="h" fill="#7e22ce">MUTUALISÉ (tunnel ngrok)</text>
+  <rect x="1180" y="140" width="280" height="190" rx="8" class="ext"/>
+  <text x="1320" y="170" text-anchor="middle" font-size="18" font-weight="bold" fill="#7e22ce">OpenCTI 6.9.29</text>
+  <text x="1196" y="200" class="s">import → analyst workbench → relecture</text>
+  <text x="1196" y="222" class="s">• report « Groupe 10 — Honeypot</text>
+  <text x="1196" y="240" class="s">   Cowrie », TLP:GREEN</text>
+  <text x="1196" y="262" class="s">• indicateur IP —indicates→</text>
+  <text x="1196" y="280" class="s">   T1110.001 (ATT&amp;CK, MITRE)</text>
+  <text x="1196" y="310" class="s" font-style="italic">base partagée par les 10 groupes</text>
+  <path d="M1120,216 L1178,216" class="lnd"/>
+
+  <!-- Zone mutualisée : Ollama -->
+  <rect x="300" y="700" width="350" height="150" rx="10" fill="none" stroke="#7e22ce" stroke-width="1.5" stroke-dasharray="8 5"/>
+  <text x="314" y="722" class="h" fill="#7e22ce">MUTUALISÉ (tunnel ngrok)</text>
+  <rect x="325" y="735" width="300" height="100" rx="8" class="ext"/>
+  <text x="475" y="765" text-anchor="middle" font-size="18" font-weight="bold" fill="#7e22ce">Ollama</text>
+  <text x="475" y="787" text-anchor="middle" class="s">qwen2.5:7b-instruct · auth Basic</text>
+  <text x="475" y="807" text-anchor="middle" class="s">sortie JSON imposée, temperature 0</text>
+  <text x="475" y="825" text-anchor="middle" class="s">prompts versionnés dans prompts/</text>
+  <path d="M570,657 L570,733" class="lia"/>
+  <text x="580" y="690" class="s" fill="#c2410c">prompt / réponse JSON</text>
+
+  <!-- Légende -->
+  <rect x="720" y="700" width="760" height="150" rx="10" fill="#fafafa" stroke="#cbd5e1"/>
+  <text x="736" y="724" class="h">LÉGENDE</text>
+  <rect x="736" y="738" width="28" height="18" rx="3" class="src"/><text x="772" y="752" class="s">source de données</text>
+  <rect x="936" y="738" width="28" height="18" rx="3" class="wf"/><text x="972" y="752" class="s">workflow qui utilise l'IA</text>
+  <rect x="1176" y="738" width="28" height="18" rx="3" class="ext"/><text x="1212" y="752" class="s">service mutualisé, hors du poste</text>
+  <path d="M736,780 L790,780" class="ln"/><text x="800" y="784" class="s">flux automatique</text>
+  <path d="M936,780 L990,780" class="lnd"/><text x="1000" y="784" class="s">import manuel (fichier STIX)</text>
+  <text x="736" y="816" class="t">Règle de la plateforme : toute sortie d'IA est validée (schéma + présence littérale dans la source)</text>
+  <text x="736" y="836" class="t">puis taguée workflow:ia-non-verifie dans MISP ; un humain relit avant publication.</text>
+</svg>
